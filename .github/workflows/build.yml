@@ -22,14 +22,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Unzip project and fix strings.xml
+      - name: Unzip project, apply pairing patch & clone BoringSSL
         run: |
           mkdir -p work
-          ZIP_FILE=$(find . -maxdepth 1 -iname "*.zip" | head -n 1)
-          unzip -q "$ZIP_FILE" -d work
+          unzip -q "JoyMerge_v4.zip" -d work
           PROJ_DIR=$(dirname "$(find work -name "settings.gradle.kts" | head -n 1)")
           echo "PROJ_DIR=$PROJ_DIR" >> "$GITHUB_ENV"
+          PATCH_ZIP=$(find . -maxdepth 1 -iname "pairing_patch*.zip" | head -n 1)
+          unzip -oq "$PATCH_ZIP" -d "$PROJ_DIR"
           python3 -c 'import re,sys,pathlib; p=pathlib.Path(sys.argv[1]); t=p.read_text(encoding="utf-8"); t=re.sub(r"(<string[^>]*name=.acc_desc.[^>]*>).*?(</string>)", r"\1JoyMerge Accessibility Service\2", t, flags=re.S); t=re.sub(r"\\u(?![0-9a-fA-F]{4})", r"\\\\u", t); p.write_text(t, encoding="utf-8")' "$PROJ_DIR/app/src/main/res/values/strings.xml"
+          git clone --depth 1 https://github.com/google/boringssl.git "$PROJ_DIR/app/src/main/cpp/boringssl"
+          sed -i 's/-Werror//g' "$PROJ_DIR/app/src/main/cpp/boringssl/CMakeLists.txt"
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJ_DIR }}
@@ -38,5 +41,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JoyMerge-debug-apk
+          name: JoyMerge-v2.1-pairing-apk
           path: work/**/outputs/apk/debug/*.apk
